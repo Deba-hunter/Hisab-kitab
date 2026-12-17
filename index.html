@@ -1,0 +1,397 @@
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HisabKitaab AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #0f172a; }
+        .chat-scroll::-webkit-scrollbar { width: 6px; }
+        .chat-scroll::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 4px; }
+        .glow-effect { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Header -->
+    <header class="bg-indigo-700 text-white p-4 shadow-md flex items-center justify-between sticky top-0 z-30">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-indigo-500 rounded-xl flex items-center justify-center font-bold text-xl shadow-inner">
+                ₹
+            </div>
+            <div>
+                <h1 class="text-lg font-bold tracking-tight">Hisab Kitaab AI</h1>
+                <p class="text-xs text-indigo-200">Voice Expense Tracker & Math Coach</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-2">
+            <select id="modeToggle" class="bg-indigo-600 text-sm font-semibold py-1.5 px-3 rounded-lg border border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                <option value="expense">💰 Expense Tracker</option>
+                <option value="math">📐 Math Practice</option>
+            </select>
+            
+            <button id="clearAllBtn" title="Clear all data" class="p-2 bg-indigo-600 hover:bg-red-600 rounded-lg text-indigo-100 hover:text-white transition-colors">
+                <i class="fa-solid fa-trash-can text-sm"></i>
+            </button>
+            <button id="downloadCsvBtn" title="Download CSV" class="p-2 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-indigo-100 transition-colors">
+                <i class="fa-solid fa-file-csv text-sm"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Wrapper (Sidebar on desktop, stacked on mobile) -->
+    <div class="flex-1 flex flex-col md:flex-row max-w-7xl w-full mx-auto md:p-6 gap-6">
+        
+        <!-- Left: Chat Panel -->
+        <section class="w-full md:w-3/5 flex flex-col bg-white md:rounded-2xl md:glow-effect md:border md:border-slate-200 overflow-hidden h-[75vh] md:h-auto">
+            
+            <!-- Context Hint Banner -->
+            <div id="hintBanner" class="bg-indigo-50 border-b border-indigo-100 px-4 py-2 text-xs text-indigo-700 flex items-center gap-2">
+                <i class="fa-solid fa-lightbulb text-amber-500"></i>
+                <span id="hintText">Tip: Bolo "घर का सामान, चीनी 120 रुपये लाया"</span>
+            </div>
+            
+            <!-- Chat Messages Area -->
+            <div id="chatBox" class="flex-1 p-4 overflow-y-auto chat-scroll flex flex-col gap-3 bg-slate-50/50">
+                <div class="bg-white p-3.5 rounded-2xl rounded-tl-sm border border-slate-200 max-w-[85%] text-slate-700 shadow-sm text-sm">
+                    Namaste! Main aapka hisab-kitab sambhalne ke liye taiyaar hoon. Aap apne kharche bolo, main unhe category ke hisab se note kar loonga.
+                </div>
+            </div>
+
+            <!-- Confirmation Modal (Slide-up) -->
+            <div id="confirmCard" class="hidden bg-indigo-50 p-4 border-t border-indigo-200 flex flex-col gap-3">
+                <div class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Please Confirm Entry</div>
+                <div class="flex justify-between items-center bg-white p-3 rounded-xl border border-indigo-100">
+                    <div>
+                        <div class="text-sm font-semibold text-slate-800" id="cfItem">Item Name</div>
+                        <div class="text-xs text-slate-500" id="cfCat">Category • Date</div>
+                    </div>
+                    <div class="text-lg font-bold text-indigo-600" id="cfAmount">₹0</div>
+                </div>
+                <div class="flex gap-2">
+                    <button id="cancelEntryBtn" class="flex-1 py-2 px-4 rounded-xl bg-slate-200 text-slate-700 hover:bg-slate-300 font-semibold text-xs transition-colors">
+                        Cancel
+                    </button>
+                    <button id="confirmEntryBtn" class="flex-1 py-1 px-4 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 font-semibold text-xs transition-colors">
+                        Confirm & Save
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Input Bar -->
+            <form id="chatForm" class="p-3 bg-white border-t border-slate-200 flex items-center gap-2">
+                <button type="button" id="micBtn" class="w-12 h-12 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-xl flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-microphone text-lg"></i>
+                </button>
+                <input type="text" id="userInput" placeholder="Kuch bolo ya type karo... (e.g. Chai patti 50)" class="flex-1 px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                <button type="submit" class="w-12 h-12 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </form>
+        </section>
+
+        <!-- Right: Analytics, Ledger & Practice Engine -->
+        <aside class="w-full md:w-2/5 flex flex-col gap-6">
+            
+            <!-- Dashboard KPIs -->
+            <div class="bg-white p-5 rounded-2xl md:glow-effect md:border md:border-slate-200">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Today's Summary</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-indigo-50 p-4 rounded-xl">
+                        <div class="text-xs text-indigo-600 font-medium">Total Spent</div>
+                        <div class="text-xl font-bold text-slate-900 mt-1" id="kpiTotal">₹0</div>
+                    </div>
+                    <div class="bg-amber-50 p-4 rounded-xl">
+                        <div class="text-xs text-amber-600 font-medium">Top Category</div>
+                        <div class="text-sm font-bold text-slate-900 mt-1 truncate" id="kpiTopCat">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Visualization Canvas -->
+            <div class="bg-white p-5 rounded-2xl md:glow-effect md:border md:border-slate-200">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Category Breakdown</h2>
+                <div class="h-44 flex items-center justify-center">
+                    <canvas id="expenseChart" class="w-full h-full"></canvas>
+                </div>
+            </div>
+
+            <!-- Transaction Ledger (Hidden during Math Mode) -->
+            <div id="ledgerWrapper" class="bg-white p-5 rounded-2xl md:glow-effect md:border md:border-slate-200 flex-1 flex flex-col gap-3">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Ledger</h2>
+                <div id="ledgerList" class="flex flex-col gap-2 max-h-56 overflow-y-auto chat-scroll pr-1 text-xs">
+                    <!-- Dynamic Rows -->
+                    <div class="text-slate-400 py-8 text-center">No transactions logged yet.</div>
+                </div>
+            </div>
+
+            <!-- Interactive Math Practice Box (Hidden during Expense Mode) -->
+            <div id="mathWrapper" class="hidden bg-white p-5 rounded-2xl md:glow-effect md:border md:border-slate-200 flex-col gap-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-indigo-600">Quick Quiz</h2>
+                    <span id="scoreBadge" class="text-xs font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">Score: 0</span>
+                </div>
+                
+                <div class="bg-slate-50 p-4 rounded-xl text-center space-y-2">
+                    <div class="text-xs text-slate-500 font-medium" id="mathHint">Level: Easy</div>
+                    <div class="text-2xl font-bold text-slate-800" id="mathQuestion">---</div>
+                </div>
+
+                <div class="flex gap-2">
+                    <input type="number" id="mathAnswer" placeholder="Answer" class="w-24 px-3 py-2 border rounded-xl bg-slate-50 text-center focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                    <button id="mathSubmit" class="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-xs transition-colors">
+                        Check
+                    </button>
+                    <button id="mathNext" class="px-3 py-2 bg-slate-100 text-slate-700 rounded-xl font-semibold text-xs hover:bg-slate-200 transition-colors">
+                        Next
+                    </button>
+                </div>
+            </div>
+
+        </aside>
+    </div>
+
+    <!-- Script Implementation -->
+    <script>
+        // --- DATA & STATE ---
+        let expenses = [];
+        let currentMode = 'expense';
+        let pendingExpense = null;
+
+        // Chart.js global instance
+        let expenseChart = null;
+
+        // Math Practice State
+        let mathQuestion = { ans: 0 };
+
+        // --- DOM ELEMENTS ---
+        const modeToggle = document.getElementById('modeToggle');
+        const hintBanner = document.getElementById('hintBanner');
+        const hintText = document.getElementById('hintText');
+        const chatBox = document.getElementById('chatBox');
+        const chatForm = document.getElementById('chatForm');
+        const userInput = document.getElementById('userInput');
+        const micBtn = document.getElementById('micBtn');
+        const confirmCard = document.getElementById('confirmCard');
+        const cancelEntryBtn = document.getElementById('cancelEntryBtn');
+        const confirmEntryBtn = document.getElementById('confirmEntryBtn');
+        const cfItem = document.getElementById('cfItem');
+        const cfCat = document.getElementById('cfCat');
+        const cfAmount = document.getElementById('cfAmount');
+        const kpiTotal = document.getElementById('kpiTotal');
+        const kpiTopCat = document.getElementById('kpiTopCat');
+        const ledgerList = document.getElementById('ledgerList');
+        const ledgerWrapper = document.getElementById('ledgerWrapper');
+        const mathWrapper = document.getElementById('mathWrapper');
+        const mathQuestionEl = document.getElementById('mathQuestion');
+        const mathAnswerEl = document.getElementById('mathAnswer');
+        const mathSubmit = document.getElementById('mathSubmit');
+        const mathNext = document.getElementById('mathNext');
+        const scoreBadge = document.getElementById('scoreBadge');
+        let currentScore = 0;
+
+        // --- INIT APP ---
+        function initApp() {
+            // Load from localStorage if present
+            const saved = localStorage.getItem('hk_expenses');
+            if (saved) {
+                expenses = JSON.parse(saved);
+            } else {
+                // Populate default realism data
+                expenses = [
+                    { id: 1, item: 'Aashirvaad Atta', category: 'Food', amount: 480, date: 'Today' },
+                    { id: 2, item: 'Milk & Bread', category: 'Food', amount: 95, date: 'Today' },
+                    { id: 3, item: 'Jio Recharge', category: 'Recharge', amount: 299, date: 'Today' },
+                    { id: 4, item: 'Auto Fare', category: 'Travel', amount: 60, date: 'Today' }
+                ];
+                saveData();
+            }
+
+            renderDashboard();
+            initChart();
+            setupMathQuiz();
+        }
+
+        // --- STORAGE & UI UPDATE ---
+        function saveData() {
+            localStorage.setItem('hk_expenses', JSON.stringify(expenses));
+            renderDashboard();
+            if (expenseChart) updateChart();
+        }
+
+        function renderDashboard() {
+            // Update KPIs
+            const total = expenses.reduce((sum, item) => sum + Number(item.amount), 0);
+            kpiTotal.textContent = `₹${total}`;
+
+            // Top Category
+            const counts = {};
+            expenses.forEach(e => counts[e.category] = (counts[e.category] || 0) + Number(e.amount));
+            const top = Object.keys(counts).reduce((a, b) => counts[a] > counts[b] ? a : b, 'None');
+            kpiTopCat.textContent = top;
+
+            // Render Ledger
+            ledgerList.innerHTML = '';
+            if (expenses.length === 0) {
+                ledgerList.innerHTML = `<div class="text-slate-400 py-8 text-center">No transactions logged yet.</div>`;
+                return;
+            }
+
+            [...expenses].reverse().forEach(exp => {
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center bg-white p-2.5 rounded-xl border border-slate-100 shadow-2xs";
+                div.innerHTML = `
+                    <div class="truncate pr-2">
+                        <div class="font-semibold text-slate-800 truncate">${exp.item}</div>
+                        <div class="text-[10px] text-slate-400">${exp.category} • ${exp.date}</div>
+                    </div>
+                    <div class="font-bold text-slate-700 shrink-0">₹${exp.amount}</div>
+                `;
+                ledgerList.appendChild(div);
+            });
+        }
+
+        // --- CHART ENGINE ---
+        function initChart() {
+            const ctx = document.getElementById('expenseChart').getContext('2d');
+            expenseChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: { labels: [], datasets: [{ data: [], backgroundColor: [] }] },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } }
+                }
+            });
+            updateChart();
+        }
+
+        function updateChart() {
+            const map = {};
+            expenses.forEach(e => map[e.category] = (map[e.category] || 0) + Number(e.amount));
+
+            const colors = { Food: '#f59e0b', Travel: '#3b82f6', Recharge: '#8b5cf6', Entertainment: '#ec4899', Other: '#64748b' };
+            
+            expenseChart.data.labels = Object.keys(map);
+            expenseChart.data.datasets[0].data = Object.values(map);
+            expenseChart.data.datasets[0].backgroundColor = Object.keys(map).map(c => colors[c] || '#94a3b8');
+            expenseChart.update();
+        }
+
+        // --- PARSING ENGINE (Hinglish to Structured Data) ---
+        function parseInput(text) {
+            const t = text.toLowerCase();
+            let category = 'Other';
+            
+            if (t.includes('chai') || t.includes('milk') || t.includes('sabzi') || t.includes('dudh') || t.includes('ration') || t.includes('khanay') || t.includes('food')) category = 'Food';
+            else if (t.includes('auto') || t.includes('bus') || t.includes('petrol') || t.includes('train')) category = 'Travel';
+            else if (t.includes('recharge') || t.includes('wifi') || t.includes('data')) category = 'Recharge';
+            else if (t.includes('movie') || t.includes('game') || t.includes('netflix')) category = 'Entertainment';
+
+            // Extract numbers
+            const match = text.match(/\d+/);
+            const amount = match ? parseInt(match[0], 10) : null;
+
+            // Extract Item heuristic (assumes syntax roughly like "Item Name Amount", strips out amount number for cleanliness)
+            let item = text.replace(/\d+/g, '').replace(/rupaye|rs|₹/gi, '').trim();
+            if (!item) item = `${category} Expense`;
+
+            return { item, amount, category };
+        }
+
+        // --- CHAT INTERACTION ---
+        function appendMessage(sender, text, isMarkdown = false) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `p-3.5 rounded-2xl max-w-[85%] text-sm shadow-2xs ${
+                sender === 'user' 
+                ? 'bg-indigo-600 text-white self-end rounded-tr-sm' 
+                : 'bg-white text-slate-700 self-start rounded-tl-sm border border-slate-200'
+            }`;
+            
+            if (isMarkdown && sender === 'bot') {
+                msgDiv.innerHTML = text;
+            } else {
+                msgDiv.textContent = text;
+            }
+            
+            chatBox.appendChild(msgDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const val = userInput.value.trim();
+            if (!val) return;
+
+            appendMessage('user', val);
+            userInput.value = '';
+
+            processUserMessage(val);
+        });
+
+        function processUserMessage(rawText) {
+            if (currentMode === 'math') return; // Handled in quiz section
+
+            // Heuristic Parsing simulation
+            const parsed = parseInput(rawText);
+
+            if (!parsed.amount) {
+                setTimeout(() => {
+                    appendMessage('bot', `Mujhe samajh nahi aaya ki kitne paise kharch hue. Please amount batayein (e.g. "Chai 20").`);
+                }, 500);
+                return;
+            }
+
+            // Trigger Confirmation Flow
+            pendingExpense = {
+                ...parsed,
+                date: 'Today'
+            };
+
+            cfItem.textContent = pendingExpense.item;
+            cfCat.textContent = `${pendingExpense.category} • Today`;
+            cfAmount.textContent = `₹${pendingExpense.amount}`;
+            
+            confirmCard.classList.remove('hidden');
+        }
+
+        cancelEntryBtn.addEventListener('click', () => {
+            confirmCard.classList.add('hidden');
+            pendingExpense = null;
+        });
+
+        confirmEntryBtn.addEventListener('click', () => {
+            if (!pendingExpense) return;
+            
+            expenses.push({ ...pendingExpense, id: Date.now() });
+            saveData();
+            
+            appendMessage('bot', `Saved: ${pendingExpense.item} (₹${pendingExpense.amount}) under ${pendingExpense.category}.`);
+            
+            confirmCard.classList.add('hidden');
+            pendingExpense = null;
+        });
+
+        // --- MATH COACH LOGIC ---
+        function setupMathQuiz() {
+            const num1 = Math.floor(Math.random() * 50) + 10;
+            const num2 = Math.floor(Math.random() * 50) + 10;
+            mathQuestion.ans = num1 + num2;
+            mathQuestionEl.textContent = `${num1} + ${num2} = ?`;
+            mathAnswerEl.value = '';
+        }
+
+        mathSubmit.addEventListener('click', () => {
+            const ans = parseInt(mathAnswerEl.value, 10);
+            if (ans === mathQuestion.ans) {
+                currentScore++;
+                scoreBadge.textContent = `Score: ${currentScore}`;
+                appendMessage('bot', `Sahi Jawaab! 🎉 Agla sawal try karo.`);
+                setupMathQuiz();
+            } else {
+                appendMessage('bot', `Oops, galat jawab. Sahi jawab ${mathQuestion.ans} tha. Dobara koshish karo!`);
+   
