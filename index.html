@@ -148,7 +148,7 @@
     }
 
     .msg {
-      max-width: 82%;
+      max-width: 84%;
       padding: 9px 12px;
       border-radius: 12px;
       font-size: 14px;
@@ -181,15 +181,22 @@
       background: #f1f5f9;
       border: 1px solid #cbd5e1;
       border-radius: 20px;
-      padding: 4px 10px;
+      padding: 5px 10px;
       font-size: 11px;
       cursor: pointer;
       color: #334155;
     }
 
+    .chip.danger {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #dc2626;
+    }
+
     .chat-input-row {
       display: flex;
-      gap: 8px;
+      gap: 6px;
+      align-items: center;
     }
 
     .chat-input-row input {
@@ -201,12 +208,38 @@
       outline: none;
     }
 
-    .chat-input-row button {
+    .mic-btn {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      width: 42px;
+      height: 40px;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mic-btn.listening {
+      background: #fee2e2;
+      border-color: #dc2626;
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    .send-btn {
       background: #1a73e8;
       color: #fff;
       border: none;
       border-radius: 10px;
-      padding: 0 16px;
+      padding: 0 15px;
+      height: 40px;
       font-weight: 600;
       cursor: pointer;
     }
@@ -250,6 +283,7 @@
       border: none;
       color: #d93025;
       font-size: 12px;
+      font-weight: 600;
       cursor: pointer;
     }
 
@@ -320,7 +354,7 @@
   <div class="app">
     <div class="header">
       <h1>Hisab-Kitab Assistant</h1>
-      <p>Chat karke ya Form se apna daily hisab rakho</p>
+      <p>Bol kar ya likh kar apna daily hisab rakho</p>
     </div>
 
     <div class="balance-card">
@@ -348,24 +382,26 @@
       <div class="chat-box" id="chat-box">
         <div class="msg bot">
           Namaste! Main tumhara Hisab-Kitab bot hoon.<br><br>
-          Aise likho:<br>
+          Aise likho ya 🎤 se bolo:<br>
           • <b>chai 20 kharcha</b><br>
           • <b>salary 5000 mila</b><br>
-          • <b>balance batao</b><br>
-          • <b>last delete karo</b>
+          • <b>hisab batao</b><br>
+          • <b>last delete karo</b><br>
+          • <b>sab zero kardo</b> (sab reset)
         </div>
       </div>
 
       <div class="quick-chips">
-        <span class="chip" onclick="sendQuick('balance batao')">Balance?</span>
-        <span class="chip" onclick="sendQuick('aaj ka hisab')">Summary</span>
+        <span class="chip" onclick="sendQuick('hisab batao')">Hisab Batao</span>
         <span class="chip" onclick="sendQuick('last delete')">Undo Last</span>
+        <span class="chip danger" onclick="sendQuick('sab zero kardo')">Sab Zero Kardo</span>
         <span class="chip" onclick="sendQuick('help')">Help</span>
       </div>
 
       <div class="chat-input-row">
-        <input type="text" id="chat-input" placeholder="Jaise: nashta 50 kharcha..." />
-        <button onclick="handleChat()">Send</button>
+        <button class="mic-btn" id="mic-btn" title="Bol kar likho" onclick="startVoice()">🎤</button>
+        <input type="text" id="chat-input" placeholder="Jaise: chai 20 ya sab zero kardo..." />
+        <button class="send-btn" onclick="handleChat()">Send</button>
       </div>
     </div>
 
@@ -383,7 +419,7 @@
 
       <div class="history-top">
         <strong>History</strong>
-        <button class="clear-btn" onclick="clearAll()">Clear All</button>
+        <button class="clear-btn" onclick="resetEverything()">Sab Zero / Clear All</button>
       </div>
 
       <ul id="list"></ul>
@@ -401,6 +437,7 @@
     const emptyMsg = document.getElementById('empty-msg');
     const chatBox = document.getElementById('chat-box');
     const chatInput = document.getElementById('chat-input');
+    const micBtn = document.getElementById('mic-btn');
 
     function saveData() {
       localStorage.setItem('hisab_entries', JSON.stringify(entries));
@@ -467,14 +504,11 @@
       render();
     }
 
-    function clearAll() {
-      if (entries.length === 0) return;
-      if (confirm('Saara hisab delete karna hai?')) {
-        entries = [];
-        saveData();
-        render();
-        addBotMsg('Saara hisab clear kar diya gaya hai.');
-      }
+    function resetEverything() {
+      entries = [];
+      saveData();
+      render();
+      addBotMsg('✅ Done! Saara hisab <b>₹0.00</b> (zero) kar diya gaya hai.');
     }
 
     function switchTab(tab) {
@@ -499,6 +533,46 @@
       addEntry(title, amount, type);
       this.reset();
     });
+
+    // Voice Input
+    let recognition;
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SpeechRecognition();
+      recognition.lang = 'hi-IN';
+      recognition.interimResults = false;
+
+      recognition.onstart = function() {
+        micBtn.classList.add('listening');
+      };
+
+      recognition.onend = function() {
+        micBtn.classList.remove('listening');
+      };
+
+      recognition.onresult = function(event) {
+        const transcript = event.results[0][0].transcript;
+        chatInput.value = transcript;
+        handleChat();
+      };
+
+      recognition.onerror = function() {
+        micBtn.classList.remove('listening');
+        addBotMsg('Mic se awaaz nahi mili. Type karke ya dobara mic dabao.');
+      };
+    }
+
+    function startVoice() {
+      if (!recognition) {
+        addBotMsg('Is browser mein voice input support nahi hai. Chrome use karo.');
+        return;
+      }
+      try {
+        recognition.start();
+      } catch (e) {
+        recognition.stop();
+      }
+    }
 
     // Chatbot Functions
     function addUserMsg(text) {
@@ -535,40 +609,38 @@
 
       const text = raw.toLowerCase();
 
-      // Greetings
-      if (/^(hi|hello|hey|namaste|hlo)$/.test(text)) {
-        addBotMsg('Hello! Bolo kya kharcha hua ya kitna mila?');
+      // 1. Reset / Sab Zero Command (Checked BEFORE numbers!)
+      const resetTriggers = [
+        'zero', '0 kar', '0 kr', 'reset', 'clear all', 'clear',
+        'sab delete', 'saara delete', 'sara delete', 'sab hata', 'saara hata',
+        'sab saaf', 'shuru se', 'naye sire', 'zero kar', 'जीरो', 'शून्य', 'सब डिलीट', 'साफ कर'
+      ];
+      if (resetTriggers.some(w => text.includes(w))) {
+        resetEverything();
         return;
       }
 
-      // Help
+      // 2. Greetings
+      if (/^(hi|hello|hey|namaste|hlo|हाय|हेलो|नमस्ते)$/.test(text)) {
+        addBotMsg('Hello! Bolo kya kharcha hua, kitna mila, ya hisab poochho.');
+        return;
+      }
+
+      // 3. Help
       if (text.includes('help') || text.includes('kaise')) {
         addBotMsg(
-          'Main ye sab samajh sakta hoon:<br>' +
+          'Main ye sab kar sakta hoon:<br>' +
           '• <b>chai 20 kharcha</b> (expense add)<br>' +
           '• <b>salary 5000 mila</b> (income add)<br>' +
-          '• <b>balance batao</b> (current balance)<br>' +
+          '• <b>hisab batao</b> (poora total)<br>' +
           '• <b>last delete</b> (aakhiri entry hatao)<br>' +
-          '• <b>clear all</b> (sab delete)'
+          '• <b>sab zero kardo</b> (sab kuch ₹0.00)'
         );
         return;
       }
 
-      // Balance / Summary
-      if (text.includes('balance') || text.includes('hisab') || text.includes('summary') || text.includes('kitna')) {
-        const { income, expense, balance } = getTotals();
-        addBotMsg(
-          `<b>Abhi ka Hisab:</b><br>` +
-          `• Income: ${formatINR(income)}<br>` +
-          `• Expense: ${formatINR(expense)}<br>` +
-          `• <b>Balance: ${formatINR(balance)}</b><br>` +
-          `Total entries: ${entries.length}`
-        );
-        return;
-      }
-
-      // Delete Last Entry
-      if (text.includes('undo') || text.includes('last delete') || text.includes('hatao')) {
+      // 4. Delete Last Entry
+      if (text.includes('undo') || text.includes('last delete') || text.includes('pichla delete') || text.includes('aakhiri hata')) {
         if (entries.length === 0) {
           addBotMsg('Delete karne ke liye koi entry nahi hai.');
           return;
@@ -580,28 +652,37 @@
         return;
       }
 
-      // Clear all
-      if (text.includes('clear all') || text.includes('sab delete')) {
-        entries = [];
-        saveData();
-        render();
-        addBotMsg('Saari entries delete kar di gayi hain.');
+      // 5. Hisab / Balance / Summary
+      if (
+        text.includes('balance') || text.includes('hisab') || text.includes('summary') ||
+        text.includes('total') || text.includes('kitna') || text.includes('हिसाब') || text.includes('बैलेंस')
+      ) {
+        const { income, expense, balance } = getTotals();
+        addBotMsg(
+          `<b>Abhi ka Hisab:</b><br>` +
+          `• Income: ${formatINR(income)}<br>` +
+          `• Expense: ${formatINR(expense)}<br>` +
+          `• <b>Balance: ${formatINR(balance)}</b><br>` +
+          `Total entries: ${entries.length}`
+        );
         return;
       }
 
-      // Detect amount from message
+      // 6. Detect amount & add entry
       const numMatch = text.match(/(\d+(\.\d+)?)/);
       if (numMatch) {
         const amount = parseFloat(numMatch[1]);
 
-        const incomeWords = ['mila', 'mili', 'aaya', 'aayi', 'income', 'salary', 'kama', 'plus', 'credit', 'received', 'profit'];
+        const incomeWords = [
+          'mila', 'mili', 'aaya', 'aayi', 'income', 'salary',
+          'kama', 'plus', 'credit', 'received', 'profit', 'मिला', 'मिली', 'आया', 'आई', 'सैलरी'
+        ];
         const isIncome = incomeWords.some(w => text.includes(w));
         const type = isIncome ? 'income' : 'expense';
 
-        // Clean title
         let title = raw
           .replace(numMatch[0], '')
-          .replace(/\b(kharcha|kharch|spend|spent|paid|pay|expense|minus|debit|mila|mili|aaya|aayi|income|received|plus|credit|rs|rupees|inr|₹|ka|ke|ki|mein|se|ko|hua|hui|add|karo)\b/gi, '')
+          .replace(/\b(kharcha|kharch|spend|spent|paid|pay|expense|minus|debit|mila|mili|aaya|aayi|income|received|plus|credit|rs|rupees|rupaye|inr|₹|ka|ke|ki|mein|se|ko|hua|hui|add|karo|kardo|kar|do|de)\b/gi, '')
           .replace(/\s+/g, ' ')
           .trim();
 
@@ -620,11 +701,11 @@
         return;
       }
 
-      addBotMsg('Samajh nahi aaya. Amount ke saath likho, jaise: <b>"chai 20 kharcha"</b> ya <b>"balance batao"</b>.');
+      addBotMsg('Samajh nahi aaya. Aise try karo: <b>"chai 20 kharcha"</b>, <b>"hisab batao"</b>, ya <b>"sab zero kardo"</b>.');
     }
 
     render();
   </script>
 </body>
-    </html>
-    
+        </html>
+  
